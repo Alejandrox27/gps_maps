@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maps & Routing API — Dijkstra</title>
+    <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            height: 100vh;
+            color: #1f2937;
+            background: #f3f4f6;
+        }
+
+        .sidebar {
+            width: 380px;
+            max-width: 100%;
+            background: #ffffff;
+            border-right: 1px solid #e5e7eb;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            z-index: 1000;
+        }
+
+        .header h1 {
+            font-size: 1.2rem;
+            color: #111827;
+        }
+
+        .header p {
+            font-size: 0.82rem;
+            color: #6b7280;
+            margin-top: 4px;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            position: relative;
+        }
+
+        .field-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #374151;
+        }
+
+        .dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+
+        .dot-origin { background: #16a34a; }
+        .dot-dest { background: #dc2626; }
+
+        .pin-btn {
+            background: none;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            padding: 2px 8px;
+            font-size: 0.72rem;
+            color: #4b5563;
+            cursor: pointer;
+        }
+
+        .pin-btn.active {
+            background: #eff6ff;
+            border-color: #2563eb;
+            color: #1d4ed8;
+            font-weight: 600;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        input[type="text"],
+        select {
+            flex: 1;
+            padding: 8px 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            outline: none;
+        }
+
+        input[type="text"]:focus,
+        select:focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+        }
+
+        button {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-search {
+            background: #e5e7eb;
+            color: #1f2937;
+        }
+
+        .btn-search:hover:not(:disabled) {
+            background: #d1d5db;
+        }
+
+        .btn-primary {
+            background: #2563eb;
+            color: #ffffff;
+            flex: 1;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #1d4ed8;
+        }
+
+        .btn-secondary {
+            background: #f3f4f6;
+            color: #374151;
+            border: 1px solid #d1d5db;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #e5e7eb;
+        }
+
+        .actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .coords-badge {
+            font-size: 0.74rem;
+            color: #4b5563;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+
+        .results-dropdown {
+            list-style: none;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            background: #ffffff;
+            max-height: 200px;
+            overflow-y: auto;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+        }
+
+        .results-dropdown:empty {
+            display: none;
+        }
+
+        .results-dropdown li {
+            padding: 8px 10px;
+            border-bottom: 1px solid #f3f4f6;
+            cursor: pointer;
+            font-size: 0.82rem;
+        }
+
+        .results-dropdown li:last-child {
+            border-bottom: none;
+        }
+
+        .results-dropdown li:hover {
+            background: #eff6ff;
+        }
+
+        .place-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            color: #111827;
+        }
+
+        .place-type {
+            font-size: 0.68rem;
+            font-weight: 600;
+            background: #e0e7ff;
+            color: #3730a3;
+            padding: 1px 6px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .place-address {
+            font-size: 0.74rem;
+            color: #6b7280;
+            margin-top: 2px;
+        }
+
+        .status-box {
+            padding: 10px 12px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            line-height: 1.4;
+            display: none;
+        }
+
+        .status-box.error {
+            display: block;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+
+        .status-box.info {
+            display: block;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+        }
+
+        .status-box.success {
+            display: block;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #166534;
+        }
+
+        .summary-card {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 12px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .summary-card.visible {
+            display: flex;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .metric {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 8px;
+        }
+
+        .metric-label {
+            font-size: 0.72rem;
+            color: #6b7280;
+        }
+
+        .metric-value {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #111827;
+            margin-top: 2px;
+        }
+
+        .meta-line {
+            font-size: 0.75rem;
+            color: #4b5563;
+        }
+
+        .streets-list {
+            font-size: 0.78rem;
+            color: #374151;
+            padding-left: 16px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+
+        .divider {
+            border: none;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        .graph-tools {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .graph-tools p {
+            font-size: 0.75rem;
+            color: #6b7280;
+            line-height: 1.35;
+        }
+
+        #map {
+            flex: 1;
+            height: 100%;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                height: 46vh;
+                border-right: none;
+                border-bottom: 1px solid #e5e7eb;
+            }
+            #map {
+                height: 54vh;
+            }
+        }
+    </style>
+</head>
+<body>
+<aside class="sidebar">
+    <div class="header">
+        <h1>Maps &amp; Routing API</h1>
+        <p>OpenStreetMap + Spring Boot + Dijkstra sobre PostgreSQL</p>
+    </div>
+
+    <!-- Origen -->
+    <div class="field-group">
+        <div class="field-label">
+            <span><span class="dot dot-origin"></span>Origen</span>
+            <button type="button" id="pinOriginBtn" class="pin-btn">Marcar en mapa</button>
+        </div>
+        <div class="input-row">
+            <input type="text" id="originInput" placeholder="Ej: Las Cruces" />
+            <button type="button" id="originSearchBtn" class="btn-search">Buscar</button>
+        </div>
+        <span id="originCoords" class="coords-badge"></span>
+        <ul id="originResults" class="results-dropdown"></ul>
+    </div>
+
+    <!-- Destino -->
+    <div class="field-group">
+        <div class="field-label">
+            <span><span class="dot dot-dest"></span>Destino</span>
+            <button type="button" id="pinDestBtn" class="pin-btn">Marcar en mapa</button>
+        </div>
+        <div class="input-row">
+            <input type="text" id="destInput" placeholder="Ej: Hospital de Kennedy" />
+            <button type="button" id="destSearchBtn" class="btn-search">Buscar</button>
+        </div>
+        <span id="destCoords" class="coords-badge"></span>
+        <ul id="destResults" class="results-dropdown"></ul>
+    </div>
+
+    <!-- Modo -->
+    <div class="field-group">
+        <label class="field-label" for="modeSelect">Criterio de Dijkstra</label>
+        <select id="modeSelect">
+            <option value="DISTANCE">Más corta (DISTANCE)</option>
+            <option value="TIME">Más rápida (TIME)</option>
+        </select>
+    </div>
+
+    <div class="actions">
+        <button type="button" id="calcRouteBtn" class="btn-primary">Calcular ruta</button>
+        <button type="button" id="clearBtn" class="btn-secondary">Limpiar</button>
+    </div>
+
+    <div id="statusBox" class="status-box"></div>
+
+    <section id="summaryCard" class="summary-card">
+        <div class="metrics">
+            <div class="metric">
+                <div class="metric-label">Distancia total</div>
+                <div class="metric-value" id="metricDistance">-</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">Tiempo estimado</div>
+                <div class="metric-value" id="metricDuration">-</div>
+            </div>
+        </div>
+        <div class="meta-line" id="metricSnap"></div>
+        <div class="meta-line"><strong>Vías del recorrido:</strong></div>
+        <ol id="streetsList" class="streets-list"></ol>
+    </section>
+
+    <hr class="divider" />
+
+    <div class="graph-tools">
+        <p>¿Quieres probar en otro barrio? Acerca el mapa (máx. 0.1° por lado) e importa sus calles desde Overpass:</p>
+        <button type="button" id="importAreaBtn" class="btn-secondary">Importar zona visible y recargar grafo</button>
+    </div>
+</aside>
+
+<main id="map"></main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // Mapa centrado en Timiza / Hospital de Kennedy (Bogotá)
+    const map = L.map("map").setView([4.6123, -74.1505], 15);
+
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    let origin = null;
+    let destination = null;
+    let pinMode = null; // "origin" | "dest" | null
+
+    let originMarker = null;
+    let destMarker = null;
+    let routeLayer = null;
+    let snapOriginLine = null;
+    let snapDestLine = null;
+
+    const originInput = document.getElementById("originInput");
+    const destInput = document.getElementById("destInput");
+    const originResults = document.getElementById("originResults");
+    const destResults = document.getElementById("destResults");
+    const originCoords = document.getElementById("originCoords");
+    const destCoords = document.getElementById("destCoords");
+    const pinOriginBtn = document.getElementById("pinOriginBtn");
+    const pinDestBtn = document.getElementById("pinDestBtn");
+    const modeSelect = document.getElementById("modeSelect");
+    const statusBox = document.getElementById("statusBox");
+    const summaryCard = document.getElementById("summaryCard");
+    const metricDistance = document.getElementById("metricDistance");
+    const metricDuration = document.getElementById("metricDuration");
+    const metricSnap = document.getElementById("metricSnap");
+    const streetsList = document.getElementById("streetsList");
+    const calcRouteBtn = document.getElementById("calcRouteBtn");
+    const importAreaBtn = document.getElementById("importAreaBtn");
+
+    function showStatus(type, message) {
+        statusBox.className = "status-box " + type;
+        statusBox.textContent = message;
+    }
+
+    function clearStatus() {
+        statusBox.className = "status-box";
+        statusBox.textContent = "";
+    }
+
+    async function extractErrorMessage(response) {
+        try {
+            const err = await response.json();
+            return err.message || err.error || `Error HTTP ${response.status}`;
+        } catch {
+            return `Error HTTP ${response.status}`;
+        }
+    }
+
+    function formatDistance(meters) {
+        return meters >= 1000
+            ? `${(meters / 1000).toFixed(2)} km`
+            : `${Math.round(meters)} m`;
+    }
+
+    function formatDuration(seconds) {
+        const totalSeconds = Math.round(seconds);
+        if (totalSeconds < 60) {
+            return `${totalSeconds} s`;
+        }
+        const minutes = Math.floor(totalSeconds / 60);
+        const remSeconds = totalSeconds % 60;
+        return `${minutes} min ${remSeconds} s`;
+    }
+
+    function setOrigin(lat, lon, label) {
+        origin = { lat, lon, label };
+        originCoords.textContent = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+        if (label) {
+            originInput.value = label;
+        }
+        if (originMarker) {
+            map.removeLayer(originMarker);
+        }
+        originMarker = L.circleMarker([lat, lon], {
+            radius: 8,
+            color: "#14532d",
+            weight: 2,
+            fillColor: "#16a34a",
+            fillOpacity: 1
+        }).addTo(map).bindTooltip("Origen");
+    }
+
+    function setDestination(lat, lon, label) {
+        destination = { lat, lon, label };
+        destCoords.textContent = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+        if (label) {
+            destInput.value = label;
+        }
+        if (destMarker) {
+            map.removeLayer(destMarker);
+        }
+        destMarker = L.circleMarker([lat, lon], {
+            radius: 8,
+            color: "#7f1d1d",
+            weight: 2,
+            fillColor: "#dc2626",
+            fillOpacity: 1
+        }).addTo(map).bindTooltip("Destino");
+    }
+
+    function clearRouteLayers() {
+        if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+        if (snapOriginLine) { map.removeLayer(snapOriginLine); snapOriginLine = null; }
+        if (snapDestLine) { map.removeLayer(snapDestLine); snapDestLine = null; }
+        summaryCard.classList.remove("visible");
+    }
+
+    function setPinMode(nextMode) {
+        pinMode = pinMode === nextMode ? null : nextMode;
+        pinOriginBtn.classList.toggle("active", pinMode === "origin");
+        pinDestBtn.classList.toggle("active", pinMode === "dest");
+        map.getContainer().style.cursor = pinMode ? "crosshair" : "";
+        if (pinMode === "origin") {
+            showStatus("info", "Haz clic en el mapa para fijar el punto de origen.");
+        } else if (pinMode === "dest") {
+            showStatus("info", "Haz clic en el mapa para fijar el punto de destino.");
+        } else {
+            clearStatus();
+        }
+    }
+
+    pinOriginBtn.addEventListener("click", () => setPinMode("origin"));
+    pinDestBtn.addEventListener("click", () => setPinMode("dest"));
+
+    map.on("click", (event) => {
+        if (!pinMode) return;
+        const { lat, lng } = event.latlng;
+        if (pinMode === "origin") {
+            setOrigin(lat, lng, "Punto seleccionado en mapa");
+        } else {
+            setDestination(lat, lng, "Punto seleccionado en mapa");
+        }
+        originResults.innerHTML = "";
+        destResults.innerHTML = "";
+        setPinMode(null);
+    });
+
+    async function searchPlaces(target) {
+        const input = target === "origin" ? originInput : destInput;
+        const listEl = target === "origin" ? originResults : destResults;
+        const query = input.value.trim();
+
+        if (!query) {
+            showStatus("error", "Escribe un nombre o dirección antes de buscar.");
+            return;
+        }
+
+        clearStatus();
+        listEl.innerHTML = "";
+
+        try {
+            const res = await fetch(`/api/places/search?q=${encodeURIComponent(query)}`);
+            if (!res.ok) {
+                showStatus("error", await extractErrorMessage(res));
+                return;
+            }
+            const places = await res.json();
+
+            if (places.length === 0) {
+                showStatus("info", `No se encontraron resultados para "${query}".`);
+                return;
+            }
+
+            places.forEach((place) => {
+                const li = document.createElement("li");
+
+                const titleRow = document.createElement("div");
+                titleRow.className = "place-title";
+
+                const nameSpan = document.createElement("span");
+                nameSpan.textContent = place.name;
+                titleRow.appendChild(nameSpan);
+
+                if (place.type) {
+                    const typeBadge = document.createElement("span");
+                    typeBadge.className = "place-type";
+                    typeBadge.textContent = place.type;
+                    titleRow.appendChild(typeBadge);
+                }
+
+                const addr = document.createElement("div");
+                addr.className = "place-address";
+                addr.textContent = place.displayName;
+
+                li.appendChild(titleRow);
+                li.appendChild(addr);
+
+                li.addEventListener("click", () => {
+                    if (target === "origin") {
+                        setOrigin(place.latitude, place.longitude, place.name);
+                    } else {
+                        setDestination(place.latitude, place.longitude, place.name);
+                    }
+                    listEl.innerHTML = "";
+                    map.setView([place.latitude, place.longitude], Math.max(map.getZoom(), 15));
+                });
+
+                listEl.appendChild(li);
+            });
+        } catch {
+            showStatus("error", "No se pudo conectar con el servidor backend.");
+        }
+    }
+
+    document.getElementById("originSearchBtn").addEventListener("click", () => searchPlaces("origin"));
+    document.getElementById("destSearchBtn").addEventListener("click", () => searchPlaces("dest"));
+
+    originInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            searchPlaces("origin");
+        }
+    });
+    destInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            searchPlaces("dest");
+        }
+    });
+
+    async function calculateRoute() {
+        if (!origin || !destination) {
+            showStatus("error", "Selecciona tanto un origen como un destino (buscando o marcando en el mapa).");
+            return;
+        }
+
+        clearStatus();
+        clearRouteLayers();
+        calcRouteBtn.disabled = true;
+
+        const params = new URLSearchParams({
+            fromLat: origin.lat,
+            fromLon: origin.lon,
+            toLat: destination.lat,
+            toLon: destination.lon,
+            mode: modeSelect.value
+        });
+
+        try {
+            const res = await fetch(`/api/routes?${params.toString()}`);
+            if (!res.ok) {
+                showStatus("error", await extractErrorMessage(res));
+                return;
+            }
+
+            const data = await res.json();
+            const latLngs = data.path.map((p) => [p.latitude, p.longitude]);
+
+            if (latLngs.length === 0) {
+                showStatus("info", "La ruta no devolvió coordenadas.");
+                return;
+            }
+
+            routeLayer = L.polyline(latLngs, {
+                color: data.mode === "TIME" ? "#7c3aed" : "#2563eb",
+                weight: 5,
+                opacity: 0.9
+            }).addTo(map);
+
+            // Líneas punteadas desde el pin exacto hasta el nodo del grafo (snapping)
+            snapOriginLine = L.polyline([[origin.lat, origin.lon], latLngs[0]], {
+                color: "#16a34a",
+                weight: 2,
+                dashArray: "5, 6"
+            }).addTo(map);
+
+            snapDestLine = L.polyline([[destination.lat, destination.lon], latLngs[latLngs.length - 1]], {
+                color: "#dc2626",
+                weight: 2,
+                dashArray: "5, 6"
+            }).addTo(map);
+
+            map.fitBounds(routeLayer.getBounds(), { padding: [50, 50] });
+
+            metricDistance.textContent = formatDistance(data.distanceMeters);
+            metricDuration.textContent = formatDuration(data.durationSeconds);
+            metricSnap.textContent = `Ajuste al grafo: origen ${Math.round(data.snappedOriginDistanceMeters)} m, destino ${Math.round(data.snappedDestinationDistanceMeters)} m.`;
+
+            streetsList.innerHTML = "";
+            if (data.streetNames && data.streetNames.length > 0) {
+                data.streetNames.forEach((street) => {
+                    const li = document.createElement("li");
+                    li.textContent = street;
+                    streetsList.appendChild(li);
+                });
+            } else {
+                const li = document.createElement("li");
+                li.textContent = "Sin nombres de vía registrados en OpenStreetMap.";
+                streetsList.appendChild(li);
+            }
+
+            summaryCard.classList.add("visible");
+        } catch {
+            showStatus("error", "Error de red al calcular la ruta.");
+        } finally {
+            calcRouteBtn.disabled = false;
+        }
+    }
+
+    calcRouteBtn.addEventListener("click", calculateRoute);
+    modeSelect.addEventListener("change", () => {
+        if (origin && destination && routeLayer) {
+            calculateRoute();
+        }
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+        origin = null;
+        destination = null;
+        originInput.value = "";
+        destInput.value = "";
+        originCoords.textContent = "";
+        destCoords.textContent = "";
+        originResults.innerHTML = "";
+        destResults.innerHTML = "";
+        if (originMarker) { map.removeLayer(originMarker); originMarker = null; }
+        if (destMarker) { map.removeLayer(destMarker); destMarker = null; }
+        clearRouteLayers();
+        setPinMode(null);
+        clearStatus();
+    });
+
+    importAreaBtn.addEventListener("click", async () => {
+        const bounds = map.getBounds();
+        const payload = {
+            minLat: bounds.getSouth(),
+            minLon: bounds.getWest(),
+            maxLat: bounds.getNorth(),
+            maxLon: bounds.getEast()
+        };
+
+        if ((payload.maxLat - payload.minLat) > 0.1 || (payload.maxLon - payload.minLon) > 0.1) {
+            showStatus("error", "El área visible supera 0.1° por lado. Acerca un poco más el zoom para importarla.");
+            return;
+        }
+
+        importAreaBtn.disabled = true;
+        showStatus("info", "Importando red vial desde Overpass API...");
+
+        try {
+            const importRes = await fetch("/api/graph/import", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            if (!importRes.ok) {
+                showStatus("error", await extractErrorMessage(importRes));
+                return;
+            }
+            const imported = await importRes.json();
+
+            const reloadRes = await fetch("/api/routes/reload", { method: "POST" });
+            if (!reloadRes.ok) {
+                showStatus("error", await extractErrorMessage(reloadRes));
+                return;
+            }
+            const reloaded = await reloadRes.json();
+
+            showStatus(
+                "success",
+                `Importados ${imported.nodesImported} nodos y ${imported.edgesImported} aristas (${imported.waysSkipped} vías ya existían). Grafo activo: ${reloaded.nodesLoaded} nodos y ${reloaded.edgesLoaded} aristas.`
+            );
+        } catch {
+            showStatus("error", "Error de red al importar o recargar el grafo.");
+        } finally {
+            importAreaBtn.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>
